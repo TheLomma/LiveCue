@@ -1,0 +1,17 @@
+{
+  "name": "LiveCue",
+  "short_name": "LiveCue",
+  "description": "Live sound cue player for theater and events",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f1117",
+  "theme_color": "#0f1117",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

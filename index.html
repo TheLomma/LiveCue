@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>LiveCue — Live Sound Cue Player</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LiveCue">
+<meta name="theme-color" content="#0f1117">
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #232733;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --go: #10b981;
+  --go-hover: #059669;
+  --danger: #ef4444;
+  --warning: #f59e0b;
+  --text: #e5e7eb;
+  --text-dim: #9ca3af;
+  --border: #2d3340;
+  --hit-grey: #4b5563;
+  --hit-red: #ef4444;
+  --hit-yellow: #f59e0b;
+  --hit-green: #10b981;
+  --hit-blue: #3b82f6;
+  --hit-purple: #8b5cf6;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body.light {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface2: #f1f5f9;
+  --text: #0f172a;
+  --text-dim: #64748b;
+  --border: #e2e8f0;
+}
+#app { height: 100%; display: flex; flex-direction: column; }
+
+/* Home */
+#home { padding: 24px; height: 100%; overflow-y: auto; }
+.header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+h1 { font-size: 28px; font-weight: 700; }
+button, .btn {
+  background: var(--accent);
+  color: white;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+button:hover, .btn:hover { background: var(--accent-hover); }
+button.secondary { background: var(--surface2); }
+button.secondary:hover { background: #2d3340; }
+button.danger { background: var(--danger); }
+button.go {
+  background: var(--go);
+  font-size: 28px;
+  font-weight: 800;
+  padding: 20px 40px;
+  min-width: 180px;
+  border-radius: 16px;
+  letter-spacing: 1px;
+}
+button.go:hover { background: var(--go-hover); }
+button.go:disabled { background: #374151; color: #6b7280; cursor: not-allowed; }
+
+.show-list { display: flex; flex-direction: column; gap: 12px; }
+.show-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.show-item:hover { border-color: var(--accent); }
+.show-info h3 { font-size: 18px; margin-bottom: 4px; }
+.show-info p { color: var(--text-dim); font-size: 13px; }
+
+/* Player */
+#player { display: none; height: 100%; flex-direction: column; }
+#player.active { display: flex; }
+.player-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.player-main { display: flex; flex: 1; overflow: hidden; }
+.cue-panel {
+  flex: 1;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.cue-list { flex: 1; overflow-y: auto; padding: 8px; }
+.cue-item {
+  padding: 12px 14px;
+  border-radius: 8px;
+  margin-bottom: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  border: 2px solid transparent;
+}
+.cue-item:hover { background: var(--surface); }
+.cue-item.selected { background: var(--surface2); border-color: var(--accent); }
+.cue-item.playing { border-left: 4px solid var(--go); }
+.cue-title { font-weight: 600; }
+.cue-sub { font-size: 12px; color: var(--text-dim); }
+.hits-panel {
+  width: 380px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+.hits-header { padding: 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
+.hits-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 12px;
+  overflow-y: auto;
+}
+.hit-btn {
+  aspect-ratio: 1;
+  border-radius: 12px;
+  border: none;
+  font-weight: 700;
+  font-size: 13px;
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px;
+  transition: transform 0.1s, opacity 0.1s;
+  word-break: break-word;
+}
+.hit-btn:active { transform: scale(0.96); }
+.hit-btn.playing { outline: 3px solid white; outline-offset: 2px; }
+
+.controls {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.volume-control { display: flex; align-items: center; gap: 8px; }
+input[type="range"] { accent-color: var(--accent); }
+
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+.modal-overlay.active { display: flex; }
+.modal {
+  background: var(--surface);
+  border-radius: 16px;
+  width: 90%;
+  max-width: 480px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px;
+  border: 1px solid var(--border);
+}
+.modal h2 { margin-bottom: 16px; }
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 4px; }
+.form-group input, .form-group select, .form-group textarea {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+/* Mobile & Tablet Optimierungen */
+@media (max-width: 900px) {
+  .player-main { flex-direction: column; }
+  .hits-panel { width: 100%; height: 280px; border-left: none; border-top: 1px solid var(--border); }
+  .hits-grid { grid-template-columns: repeat(4, 1fr); }
+  .cue-panel { border-right: none; }
+}
+@media (max-width: 600px) {
+  .header { flex-direction: column; gap: 12px; align-items: flex-start; }
+  .player-header { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  .player-header > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .controls { flex-wrap: wrap; padding: 12px; gap: 8px; }
+  button.go { font-size: 22px; padding: 16px 28px; min-width: 140px; }
+  .hits-grid { grid-template-columns: repeat(3, 1fr); }
+  .modal { width: 95%; padding: 16px; }
+  h1 { font-size: 24px; }
+  .show-item { padding: 12px 14px; }
+}
+/* Touch-friendly */
+button, .hit-btn, .cue-item { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.hit-btn { min-height: 70px; }
+input, select, textarea { font-size: 16px; } /* verhindert Zoom auf iOS */
+</head>
+<body>
+<input type="file" id="importFile" accept=".json" style="display:none" onchange="if(this.files[0]) importShow(this.files[0])">
+  <!-- Home Screen -->
+  <div id="home">
+    <div class="header">
+      <h1>LiveCue</h1>
+      <div>
+        <button class="secondary" id="importBtn">Import</button>
+        <button id="newShowBtn">+ Neue Show</button>
+      </div>
+    </div>
+    <div id="showList" class="show-list"></div>
+  </div>
+
+  <!-- Player -->
+  <div id="player">
+    <div class="player-header">
+      <div>
+        <button class="secondary" id="backBtn">← Shows</button>
+        <span id="showTitle" style="margin-left:12px; font-weight:600;"></span>
+      </div>
+      <div>
+        <span id="showTimer" style="margin-right:16px; font-variant-numeric: tabular-nums; font-weight:600;">00:00</span>
+        <button class="secondary" id="themeToggle">☀️</button>
+        <button class="secondary" id="helpBtn">?</button>
+        <button class="secondary" id="editToggle">Edit</button>
+      </div>
+    </div>
+    <div class="player-main">
+      <div class="cue-panel">
+        <div id="cueList" class="cue-list"></div>
+      </div>
+      <div class="hits-panel">
+        <div class="hits-header" style="display:flex; justify-content:space-between; align-items:center;">
+          <span>Hits</span>
+          <div id="hitPages"></div>
+        </div>
+        <div id="hitsGrid" class="hits-grid"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="volume-control">
+        <span>Vol</span>
+        <input type="range" id="masterVolume" min="0" max="100" value="100">
+        <span id="volLabel">100%</span>
+      </div>
+      <button class="secondary" id="pauseBtn">Pause</button>
+      <button class="go" id="goBtn">GO</button>
+      <button class="secondary" id="stopBtn">Stop All</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modals -->
+<div class="modal-overlay" id="showModal">
+  <div class="modal">
+    <h2>Neue Show</h2>
+    <div class="form-group">
+      <label>Show Name</label>
+      <input type="text" id="showNameInput" placeholder="z.B. Theaterstück Akt 1">
+    </div>
+    <div class="modal-actions">
+      <button class="secondary" onclick="closeModal('showModal')">Abbrechen</button>
+      <button onclick="createShow()">Erstellen</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="cueModal">
+  <div class="modal">
+    <h2 id="cueModalTitle">Cue bearbeiten</h2>
+    <div class="form-group">
+      <label>Titel</label>
+      <input type="text" id="cueTitle">
+    </div>
+    <div class="form-group">
+      <label>Gruppe / Szene (optional)</label>
+      <input type="text" id="cueGroup" placeholder="z.B. Akt 1, Preshow">
+    </div>
+    <div class="form-group">
+      <label>Notizen</label>
+      <textarea id="cueNotes" rows="3" placeholder="Hinweise für den Operator..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>Audio-Datei</label>
+      <input type="file" id="cueFile" accept="audio/*">
+    </div>
+    <div class="form-group">
+      <label>Spotify / YouTube Link (optional, nur zum Öffnen)</label>
+      <div style="display:flex; gap:8px;">
+        <input type="url" id="cueLink" placeholder="https://open.spotify.com/track/... oder YouTube-Link" style="flex:1;">
+        <button type="button" class="secondary" onclick="openExternalLink()">Öffnen</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Lautstärke (0-100%)</label>
+      <input type="number" id="cueVolume" min="0" max="100" value="100">
+    </div>
+    <div class="form-group">
+      <label>Pan (-100 links bis 100 rechts)</label>
+      <input type="number" id="cuePan" min="-100" max="100" value="0">
+    </div>
+    <div class="form-group">
+      <label>Fade In (Sekunden)</label>
+      <input type="number" id="cueFadeIn" min="0" step="0.1" value="0">
+    </div>
+    <div class="form-group">
+      <label>Fade Out (Sekunden)</label>
+      <input type="number" id="cueFadeOut" min="0" step="0.1" value="0">
+    </div>
+    <div class="form-group">
+      <label>Loop</label>
+      <select id="cueLoop"><option value="false">Nein</option><option value="true">Ja</option></select>
+    </div>
+    <div class="form-group">
+      <label>Stop Others</label>
+      <select id="cueStopOthers"><option value="false">Nein</option><option value="true">Ja</option></select>
+    </div>
+    <div class="form-group">
+      <label>Auto-Follow (nächster Cue startet automatisch)</label>
+      <select id="cueAutoFollow"><option value="false">Nein</option><option value="true">Ja</option></select>
+    </div>
+    <div class="form-group">
+      <label>Duck Others (%)</label>
+      <input type="number" id="cueDuck" min="0" max="100" value="0">
+    </div>
+    <div class="modal-actions">
+      <button class="secondary" onclick="closeModal('cueModal')">Abbrechen</button>
+      <button onclick="saveCue()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="helpModal">
+  <div class="modal">
+    <h2>Tastenkürzel & Remote</h2>
+    <p style="margin-bottom:12px; color:var(--text-dim);">Selfie-Stick / Bluetooth-Remote und Tastatur:</p>
+    <ul style="line-height:1.8; padding-left:20px;">
+      <li><strong>Leertaste / Volume Up / Play / Next</strong> → GO</li>
+      <li><strong>Volume Down</strong> → Pause</li>
+      <li><strong>Escape / Media Stop</strong> → Stop All</li>
+      <li><strong>Previous Track</strong> → Vorherigen Cue wählen</li>
+    </ul>
+    <div class="modal-actions">
+      <button onclick="closeModal('helpModal')">Schließen</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="notesModal">
+  <div class="modal">
+    <h2>Show-Notizen</h2>
+    <textarea id="showNotes" rows="8" style="width:100%;"></textarea>
+    <div class="modal-actions">
+      <button class="secondary" onclick="closeModal('notesModal')">Abbrechen</button>
+      <button onclick="saveShowNotes()">Speichern</button>
+    </div>
+  </div>
+</div>
+  <div class="modal">
+    <h2>Hit bearbeiten</h2>
+    <div class="form-group">
+      <label>Name</label>
+      <input type="text" id="hitName">
+    </div>
+    <div class="form-group">
+      <label>Farbe</label>
+      <select id="hitColor">
+        <option value="grey">Grau</option>
+        <option value="red">Rot</option>
+        <option value="yellow">Gelb</option>
+        <option value="green">Grün</option>
+        <option value="blue">Blau</option>
+        <option value="purple">Lila</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Audio-Datei</label>
+      <input type="file" id="hitFile" accept="audio/*">
+    </div>
+    <div class="form-group">
+      <label>Lautstärke (0-100%)</label>
+      <input type="number" id="hitVolume" min="0" max="100" value="100">
+    </div>
+    <div class="modal-actions">
+      <button class="secondary" onclick="closeModal('hitModal')">Abbrechen</button>
+      <button onclick="saveHit()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DB_NAME = 'GoButtonWeb';
+const STORE_SHOWS = 'shows';
+const STORE_AUDIO = 'audio';
+
+let db;
+let currentShow = null;
+let editMode = false;
+let selectedCueIndex = 0;
+let undoStack = [];
+let showTimerInterval = null;
+let showStartTime = null;
+let currentHitPage = 0;
+const HITS_PER_PAGE = 9;
+let isLightMode = localStorage.getItem('livecue-theme') === 'light';
+
+function pushUndo() {
+  if (currentShow) undoStack.push(JSON.stringify(currentShow));
+  if (undoStack.length > 20) undoStack.shift();
+}
+
+function undo() {
+  if (undoStack.length === 0) return;
+  const prev = JSON.parse(undoStack.pop());
+  currentShow = prev;
+  saveShow(currentShow);
+  renderPlayer();
+}
+
+async function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(STORE_SHOWS)) db.createObjectStore(STORE_SHOWS, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(STORE_AUDIO)) db.createObjectStore(STORE_AUDIO);
+    };
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror = e => reject(e);
+  });
+}
+
+async function init() {
+  db = await openDB();
+  renderShows();
+  setupEvents();
+}
+
+function setupEvents() {
+  document.getElementById('newShowBtn').onclick = () => openModal('showModal');
+  document.getElementById('backBtn').onclick = () => {
+    stopAll();
+    currentShow = null;
+    document.getElementById('player').classList.remove('active');
+    document.getElementById('home').style.display = 'block';
+    renderShows();
+  };
+  document.getElementById('importBtn').onclick = () => document.getElementById('importFile').click();
+  document.getElementById('themeToggle').onclick = toggleTheme;
+  document.getElementById('helpBtn').onclick = () => openModal('helpModal');
+  document.getElementById('editToggle').onclick = toggleEdit;
+  document.getElementById('goBtn').onclick = go;
+  document.getElementById('pauseBtn').onclick = pauseAll;
+  document.getElementById('stopBtn').onclick = stopAll;
+  document.getElementById('masterVolume').oninput = e => {
+    document.getElementById('volLabel').textContent = e.target.value + '%';
+    updateMasterVolume(e.target.value / 100);
+  };
+}
+
+function openModal(id) { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+async function getShows() {
+  return new Promise(resolve => {
+    const tx = db.transaction(STORE_SHOWS, 'readonly');
+    const req = tx.objectStore(STORE_SHOWS).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+  });
+}
+
+async function saveShow(show) {
+  return new Promise(resolve => {
+    const tx = db.transaction(STORE_SHOWS, 'readwrite');
+    tx.objectStore(STORE_SHOWS).put(show);
+    tx.oncomplete = resolve;
+  });
+}
+
+async function deleteShow(id) {
+  return new Promise(resolve => {
+    const tx = db.transaction(STORE_SHOWS, 'readwrite');
+    tx.objectStore(STORE_SHOWS).delete(id);
+    tx.oncomplete = resolve;
+  });
+}
+
+async function renderShows() {
+  const shows = await getShows();
+  const list = document.getElementById('showList');
+  if (shows.length === 0) {
+    list.innerHTML = '<div class="empty">Keine Shows. Erstelle eine neue!</div>';
+    return;
+  }
+  list.innerHTML = shows.map(s => `
+    <div class="show-item" onclick="openShow('${s.id}')">
+      <div class="show-info">
+        <h3>${escapeHtml(s.name)}</h3>
+        <p>${s.cues?.length || 0} Cues · ${s.hits?.length || 0} Hits</p>
+      </div>
+      <button class="danger" onclick="event.stopPropagation(); deleteShowConfirm('${s.id}')">Löschen</button>
+    </div>
+  `).join('');
+}
+
+function escapeHtml(t) { return t.replace(/[&<>"']/g, m => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[m])); }
+
+function exportShow() {
+  if (!currentShow) return;
+  const data = JSON.stringify(currentShow, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (currentShow.name || 'show') + '.livecue.json';
+  a.click();
+}
+
+function importShow(file) {
+  const reader = new FileReader();
+  reader.onload = async e => {
+    try {
+      const show = JSON.parse(e.target.result);
+      show.id = Date.now().toString();
+      await saveShow(show);
+      renderShows();
+      alert('Show importiert');
+    } catch (err) {
+      alert('Ungültige Datei');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function saveShowNotes() {
+  if (currentShow) {
+    currentShow.notes = document.getElementById('showNotes').value;
+    saveShow(currentShow);
+  }
+  closeModal('notesModal');
+}
+  const name = document.getElementById('showNameInput').value.trim() || 'Neue Show';
+  const show = {
+    id: Date.now().toString(),
+    name,
+    cues: [],
+    hits: []
+  };
+  await saveShow(show);
+  closeModal('showModal');
+  document.getElementById('showNameInput').value = '';
+  renderShows();
+}
+
+async function deleteShowConfirm(id) {
+  if (confirm('Show wirklich löschen?')) {
+    await deleteShow(id);
+    renderShows();
+  }
+}
+
+async function openShow(id) {
+  const shows = await getShows();
+  currentShow = shows.find(s => s.id === id);
+  if (!currentShow) return;
+  document.getElementById('home').style.display = 'none';
+  document.getElementById('player').classList.add('active');
+  document.getElementById('showTitle').textContent = currentShow.name;
+  selectedCueIndex = 0;
+  editMode = false;
+  document.getElementById('editToggle').textContent = 'Edit';
+  await loadAudioBlobs();
+  renderPlayer();
+}
+
+async function loadAudioBlobs() {
+  audioBlobs.clear();
+  const allIds = new Set();
+  (currentShow.cues || []).forEach(c => c.audioId && allIds.add(c.audioId));
+  (currentShow.hits || []).forEach(h => h.audioId && allIds.add(h.audioId));
+  for (const id of allIds) {
+    const blob = await getAudio(id);
+    if (blob) audioBlobs.set(id, URL.createObjectURL(blob));
+  }
+}
+
+async function getAudio(id) {
+  return new Promise(resolve => {
+    const tx = db.transaction(STORE_AUDIO, 'readonly');
+    const req = tx.objectStore(STORE_AUDIO).get(id);
+    req.onsuccess = () => resolve(req.result);
+  });
+}
+
+async function storeAudio(id, file) {
+  return new Promise(resolve => {
+    const tx = db.transaction(STORE_AUDIO, 'readwrite');
+    tx.objectStore(STORE_AUDIO).put(file, id);
+    tx.oncomplete = resolve;
+  });
+}
+
+function toggleTheme() {
+  isLightMode = !isLightMode;
+  document.body.classList.toggle('light', isLightMode);
+  localStorage.setItem('livecue-theme', isLightMode ? 'light' : 'dark');
+  document.getElementById('themeToggle').textContent = isLightMode ? '🌙' : '☀️';
+}
+
+function startShowTimer() {
+  if (showTimerInterval) return;
+  showStartTime = Date.now();
+  showTimerInterval = setInterval(() => {
+    const secs = Math.floor((Date.now() - showStartTime) / 1000);
+    const m = String(Math.floor(secs / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    document.getElementById('showTimer').textContent = m + ':' + s;
+  }, 1000);
+}
+
+function resetShowTimer() {
+  clearInterval(showTimerInterval);
+  showTimerInterval = null;
+  document.getElementById('showTimer').textContent = '00:00';
+}
+  editMode = !editMode;
+  document.getElementById('editToggle').textContent = editMode ? 'Done' : 'Edit';
+  renderPlayer();
+}
+
+function renderPlayer() {
+  renderCues();
+  renderHits();
+  updateGoButton();
+}
+
+function renderCues() {
+  const list = document.getElementById('cueList');
+  const cues = currentShow.cues || [];
+  if (cues.length === 0) {
+    list.innerHTML = '<div class="empty">Keine Cues.</div>' + (editMode ? '<div style="text-align:center;margin-top:12px;"><button onclick="addCue()">+ Cue hinzufügen</button></div>' : '');
+    return;
+  }
+  let html = '';
+  let lastGroup = null;
+  cues.forEach((c, i) => {
+    if (c.group && c.group !== lastGroup) {
+      html += `<div style="margin:16px 8px 4px; font-size:12px; color:var(--text-dim); font-weight:600; text-transform:uppercase;">${escapeHtml(c.group)}</div>`;
+      lastGroup = c.group;
+    }
+    html += `
+      <div class="cue-item ${i === selectedCueIndex ? 'selected' : ''} ${isPlaying(c.id) ? 'playing' : ''}" onclick="selectCue(${i})">
+        <div>
+          <div class="cue-title">${escapeHtml(c.title || 'Cue ' + (i+1))} ${c.notes ? '📝' : ''}</div>
+          <div class="cue-sub">${escapeHtml(c.subtitle || '')} ${c.link ? '🔗' : ''}</div>
+        </div>
+        <div style="display:flex; gap:4px;">
+          <button class="secondary" onclick="event.stopPropagation(); previewCue(${i})" style="padding:4px 8px;">▶</button>
+          ${editMode ? `<button class="secondary" onclick="event.stopPropagation(); editCue(${i})">Edit</button> <button class="danger" onclick="event.stopPropagation(); deleteCue(${i})">✕</button>` : ''}
+        </div>
+      </div>`;
+  });
+  list.innerHTML = html + (editMode ? '<div style="text-align:center;margin:12px;"><button onclick="addCue()">+ Cue hinzufügen</button></div>' : '');
+}
+  const list = document.getElementById('cueList');
+  const cues = currentShow.cues || [];
+  if (cues.length === 0) {
+    list.innerHTML = '<div class="empty">Keine Cues. ' + (editMode ? 'Füge welche hinzu!' : '') + '</div>';
+    if (editMode) list.innerHTML += '<div style="text-align:center;margin-top:12px;"><button onclick="addCue()">+ Cue hinzufügen</button></div>';
+    return;
+  }
+  list.innerHTML = cues.map((c, i) => `
+    <div class="cue-item ${i === selectedCueIndex ? 'selected' : ''} ${isPlaying(c.id) ? 'playing' : ''}" onclick="selectCue(${i})">
+      <div>
+        <div class="cue-title">${escapeHtml(c.title || 'Cue ' + (i+1))}</div>
+        <div class="cue-sub">${escapeHtml(c.subtitle || '')} ${c.link ? '🔗' : ''}</div>
+      </div>
+      ${editMode ? `<button class="secondary" onclick="event.stopPropagation(); editCue(${i})">Edit</button> <button class="danger" onclick="event.stopPropagation(); deleteCue(${i})">✕</button>` : ''}
+    </div>
+  `).join('') + (editMode ? '<div style="text-align:center;margin:12px;"><button onclick="addCue()">+ Cue hinzufügen</button></div>' : '');
+}
+
+function renderHits() {
+  const grid = document.getElementById('hitsGrid');
+  const hits = currentShow.hits || [];
+  const pages = Math.max(1, Math.ceil(hits.length / HITS_PER_PAGE));
+  if (currentHitPage >= pages) currentHitPage = pages - 1;
+  const start = currentHitPage * HITS_PER_PAGE;
+  const pageHits = hits.slice(start, start + HITS_PER_PAGE);
+
+  grid.innerHTML = pageHits.map((h, i) => {
+    const realIndex = start + i;
+    return `<button class="hit-btn" style="background:var(--hit-${h.color || 'grey'})" 
+            onmousedown="playHit(${realIndex})" onmouseup="stopHit(${realIndex})" ontouchstart="playHit(${realIndex})" ontouchend="stopHit(${realIndex})">
+      ${escapeHtml(h.name || 'Hit')}
+    </button>`;
+  }).join('') + (editMode ? '<button class="hit-btn" style="background:var(--surface2);border:2px dashed var(--border);" onclick="addHit()">+</button>' : '');
+
+  const pageNav = document.getElementById('hitPages');
+  pageNav.innerHTML = pages > 1 ? Array.from({length: pages}, (_, p) => 
+    `<button class="secondary" style="padding:4px 8px; margin:0 2px; ${p===currentHitPage?'background:var(--accent)':''}" onclick="currentHitPage=${p}; renderHits()">${p+1}</button>`
+  ).join('') : '';
+}
+  const grid = document.getElementById('hitsGrid');
+  const hits = currentShow.hits || [];
+  grid.innerHTML = hits.map((h, i) => `
+    <button class="hit-btn" style="background:var(--hit-${h.color || 'grey'})" 
+            onmousedown="playHit(${i})" onmouseup="stopHit(${i})" ontouchstart="playHit(${i})" ontouchend="stopHit(${i})">
+      ${escapeHtml(h.name || 'Hit')}
+    </button>
+  `).join('') + (editMode ? '<button class="hit-btn" style="background:var(--surface2);border:2px dashed var(--border);" onclick="addHit()">+</button>' : '');
+}
+
+function previewCue(i) {
+  const cue = currentShow.cues[i];
+  if (!cue || !cue.audioId || !audioBlobs.has(cue.audioId)) return;
+  const audio = new Audio(audioBlobs.get(cue.audioId));
+  audio.volume = (cue.volume || 100) / 100 * (document.getElementById('masterVolume').value / 100);
+  audio.play();
+  setTimeout(() => audio.pause(), 8000);
+}
+  if (editMode) return;
+  selectedCueIndex = i;
+  renderCues();
+  updateGoButton();
+}
+
+function isPlaying(id) { return playingAudios.has(id); }
+
+function updateGoButton() {
+  const btn = document.getElementById('goBtn');
+  const cues = currentShow.cues || [];
+  if (cues.length === 0 || selectedCueIndex >= cues.length) {
+    btn.disabled = true;
+    btn.textContent = 'GO';
+    return;
+  }
+  btn.disabled = false;
+  const cue = cues[selectedCueIndex];
+  btn.textContent = isPlaying(cue.id) ? 'GO' : 'GO';
+}
+
+async function go() {
+  const cues = currentShow.cues || [];
+  if (selectedCueIndex >= cues.length) return;
+  const cue = cues[selectedCueIndex];
+  if (!showTimerInterval) startShowTimer();
+  await playCue(cue);
+  // Advance selection after starting
+  if (selectedCueIndex < cues.length - 1) {
+    selectedCueIndex++;
+  }
+  renderCues();
+  updateGoButton();
+}
+
+async function playCue(cue) {
+  if (!cue.audioId || !audioBlobs.has(cue.audioId)) return;
+  stopAudio(cue.id);
+  const audio = new Audio(audioBlobs.get(cue.audioId));
+  audio.volume = (cue.volume || 100) / 100 * (document.getElementById('masterVolume').value / 100);
+  audio.loop = cue.loop === true || cue.loop === 'true';
+  // Simple pan via stereo (basic)
+  if (cue.pan && window.AudioContext) {
+    // For simplicity we use volume; full Web Audio pan can be added later
+  }
+  if (cue.stopOthers) stopAllExcept(cue.id);
+  audio.play().catch(e => console.error(e));
+  playingAudios.set(cue.id, audio);
+  audio.onended = () => {
+    playingAudios.delete(cue.id);
+    renderCues();
+    if (cue.autoFollow && currentShow.cues) {
+      const idx = currentShow.cues.findIndex(c => c.id === cue.id);
+      if (idx >= 0 && idx < currentShow.cues.length - 1) {
+        selectedCueIndex = idx + 1;
+        setTimeout(() => go(), 50);
+      }
+    }
+  };
+  // Fade out near end
+  if (cue.fadeOut > 0 && audio.duration) {
+    const fadeStart = audio.duration - cue.fadeOut;
+    const checkFade = setInterval(() => {
+      if (audio.currentTime >= fadeStart && audio.volume > 0) {
+        const progress = (audio.currentTime - fadeStart) / cue.fadeOut;
+        audio.volume = Math.max(0, (cue.volume || 100) / 100 * (1 - progress));
+      }
+      if (audio.ended || audio.paused) clearInterval(checkFade);
+    }, 100);
+  }
+    audio.volume = 0;
+    const target = (cue.volume || 100) / 100 * (document.getElementById('masterVolume').value / 100);
+    const steps = 20;
+    const step = target / steps;
+    let i = 0;
+    const iv = setInterval(() => {
+      i++;
+      audio.volume = Math.min(target, step * i);
+      if (i >= steps) clearInterval(iv);
+    }, (cue.fadeIn * 1000) / steps);
+  }
+  renderCues();
+}
+
+function playHit(index) {
+  const hit = currentShow.hits[index];
+  if (!hit || !hit.audioId || !audioBlobs.has(hit.audioId)) return;
+  stopAudio(hit.id);
+  const audio = new Audio(audioBlobs.get(hit.audioId));
+  audio.volume = (hit.volume || 100) / 100 * (document.getElementById('masterVolume').value / 100);
+  audio.play().catch(e => console.error(e));
+  playingAudios.set(hit.id, audio);
+  audio.onended = () => playingAudios.delete(hit.id);
+}
+
+function stopHit(index) {
+  const hit = currentShow.hits[index];
+  if (hit) stopAudio(hit.id);
+}
+
+function stopAudio(id) {
+  const a = playingAudios.get(id);
+  if (a) {
+    a.pause();
+    a.currentTime = 0;
+    playingAudios.delete(id);
+  }
+}
+
+function stopAll() {
+  playingAudios.forEach(a => { a.pause(); a.currentTime = 0; });
+  playingAudios.clear();
+  renderCues();
+}
+
+function stopAllExcept(exceptId) {
+  for (const [id, a] of playingAudios) {
+    if (id !== exceptId) {
+      a.pause();
+      a.currentTime = 0;
+      playingAudios.delete(id);
+    }
+  }
+}
+
+function pauseAll() {
+  playingAudios.forEach(a => a.pause());
+}
+
+function updateMasterVolume(v) {
+  playingAudios.forEach(a => {
+    // Approximate; real per-cue relative volume would need tracking
+    a.volume = v;
+  });
+}
+
+function deleteCue(i) {
+  if (confirm('Cue löschen?')) {
+    currentShow.cues.splice(i, 1);
+    saveShow(currentShow);
+    if (selectedCueIndex >= currentShow.cues.length) selectedCueIndex = Math.max(0, currentShow.cues.length - 1);
+    renderPlayer();
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (editMode || document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+
+  const code = e.code || e.key;
+  const key = (e.key || '').toLowerCase();
+
+  // GO triggers: Space, Volume Up, Media Play/Pause, Next Track, Enter
+  if (code === 'Space' || code === 'VolumeUp' || code === 'AudioVolumeUp' || 
+      code === 'MediaPlayPause' || code === 'MediaTrackNext' || code === 'Enter' ||
+      key === ' ' || key === 'arrowup' || key === 'mediaplaypause' || key === 'mediatracknext') {
+    e.preventDefault();
+    go();
+    return;
+  }
+
+  // Pause / Stop: Volume Down, Media Stop, Escape
+  if (code === 'VolumeDown' || code === 'AudioVolumeDown' || code === 'MediaStop' || code === 'Escape' ||
+      key === 'arrowdown' || key === 'mediastop') {
+    e.preventDefault();
+    if (code === 'Escape' || key === 'mediastop') {
+      stopAll();
+    } else {
+      pauseAll();
+    }
+  }
+});
+
+function addCue() {
+  openCueModal(-1);
+}
+
+function editCue(i) {
+  openCueModal(i);
+}
+
+function openCueModal(index) {
+  const isNew = index < 0;
+  document.getElementById('cueModalTitle').textContent = isNew ? 'Neuer Cue' : 'Cue bearbeiten';
+  const cue = isNew ? {} : currentShow.cues[index];
+  document.getElementById('cueTitle').value = cue.title || '';
+  document.getElementById('cueSubtitle').value = cue.subtitle || '';
+  document.getElementById('cueVolume').value = cue.volume ?? 100;
+  document.getElementById('cuePan').value = cue.pan ?? 0;
+  document.getElementById('cueFadeIn').value = cue.fadeIn ?? 0;
+  document.getElementById('cueFadeOut').value = cue.fadeOut ?? 0;
+  document.getElementById('cueLoop').value = String(!!cue.loop);
+  document.getElementById('cueStopOthers').value = String(!!cue.stopOthers);
+  document.getElementById('cueAutoFollow').value = String(!!cue.autoFollow);
+  document.getElementById('cueDuck').value = cue.duck || 0;
+  document.getElementById('cueLink').value = cue.link || '';
+  document.getElementById('cueFile').value = '';
+  document.getElementById('cueModal').dataset.index = index;
+  openModal('cueModal');
+}
+
+async function saveCue() {
+  const index = parseInt(document.getElementById('cueModal').dataset.index);
+  const fileInput = document.getElementById('cueFile');
+  let audioId = index >= 0 ? currentShow.cues[index].audioId : null;
+
+  if (fileInput.files[0]) {
+    audioId = Date.now().toString() + Math.random().toString(36).slice(2);
+    await storeAudio(audioId, fileInput.files[0]);
+    audioBlobs.set(audioId, URL.createObjectURL(fileInput.files[0]));
+  }
+
+  const cue = {
+    id: index >= 0 ? currentShow.cues[index].id : Date.now().toString(),
+    title: document.getElementById('cueTitle').value,
+    subtitle: document.getElementById('cueSubtitle').value,
+    audioId,
+    volume: parseFloat(document.getElementById('cueVolume').value) || 100,
+    pan: parseFloat(document.getElementById('cuePan').value) || 0,
+    fadeIn: parseFloat(document.getElementById('cueFadeIn').value) || 0,
+    fadeOut: parseFloat(document.getElementById('cueFadeOut').value) || 0,
+    loop: document.getElementById('cueLoop').value === 'true',
+    stopOthers: document.getElementById('cueStopOthers').value === 'true',
+    autoFollow: document.getElementById('cueAutoFollow').value === 'true',
+    duck: parseFloat(document.getElementById('cueDuck').value) || 0,
+    link: document.getElementById('cueLink').value.trim()
+  };
+
+  if (index < 0) {
+    currentShow.cues = currentShow.cues || [];
+    currentShow.cues.push(cue);
+  } else {
+    currentShow.cues[index] = cue;
+  }
+  await saveShow(currentShow);
+  closeModal('cueModal');
+  renderPlayer();
+}
+
+function openExternalLink() {
+  const url = document.getElementById('cueLink').value.trim();
+  if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+    window.open(url, '_blank');
+  } else if (url) {
+    alert('Bitte eine gültige URL einfügen');
+  }
+}
+  openHitModal(-1);
+}
+
+function openHitModal(index) {
+  document.getElementById('hitName').value = '';
+  document.getElementById('hitColor').value = 'grey';
+  document.getElementById('hitVolume').value = 100;
+  document.getElementById('hitFile').value = '';
+  document.getElementById('hitModal').dataset.index = index;
+  openModal('hitModal');
+}
+
+async function saveHit() {
+  const index = parseInt(document.getElementById('hitModal').dataset.index);
+  const fileInput = document.getElementById('hitFile');
+  let audioId = null;
+  if (fileInput.files[0]) {
+    audioId = Date.now().toString() + Math.random().toString(36).slice(2);
+    await storeAudio(audioId, fileInput.files[0]);
+    audioBlobs.set(audioId, URL.createObjectURL(fileInput.files[0]));
+  }
+  const hit = {
+    id: Date.now().toString(),
+    name: document.getElementById('hitName').value || 'Hit',
+    color: document.getElementById('hitColor').value,
+    audioId,
+    volume: parseFloat(document.getElementById('hitVolume').value) || 100
+  };
+  currentShow.hits = currentShow.hits || [];
+  currentShow.hits.push(hit);
+  await saveShow(currentShow);
+  closeModal('hitModal');
+  renderHits();
+}
+
+// Media Session API — bessere Unterstützung für Bluetooth-Remotes und Selfie-Sticks
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('play', () => go());
+  navigator.mediaSession.setActionHandler('pause', () => pauseAll());
+  navigator.mediaSession.setActionHandler('stop', () => stopAll());
+  navigator.mediaSession.setActionHandler('nexttrack', () => go());
+  navigator.mediaSession.setActionHandler('previoustrack', () => {
+    if (selectedCueIndex > 0) {
+      selectedCueIndex--;
+      renderCues();
+      updateGoButton();
+    }
+  });
+}
+
+init();
+</script>
+</body>
+</html>

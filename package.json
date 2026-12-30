@@ -1,0 +1,10 @@
+{
+  "name": "livecue",
+  "version": "1.0.0",
+  "description": "Browser-based live sound cue player",
+  "private": true,
+  "scripts": {
+    "dev": "npx serve .",
+    "start": "npx serve ."
+  }
+}
