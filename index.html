@@ -37,7 +37,9 @@ button.go { background:var(--go); font-size:24px; padding:16px 32px; border-radi
 .modal-box { background:var(--surface); padding:20px; border-radius:12px; width:90%; max-width:400px; }
 .form-group { margin-bottom:12px; }
 .form-group label { display:block; margin-bottom:4px; font-size:13px; color:var(--dim); }
+body.light { --bg:#f8fafc; --surface:#fff; --text:#0f172a; --dim:#64748b; --border:#e2e8f0; }
 input, select { width:100%; padding:8px; border-radius:6px; border:1px solid var(--border); background:#111; color:var(--text); font-size:16px; }
+body.light input, body.light select { background:#fff; color:#0f172a; }
 .error { color:#ef4444; padding:20px; text-align:center; }
 @media (max-width:600px) { .hits { grid-template-columns:repeat(3,1fr); } }
 </style>
@@ -49,6 +51,8 @@ input, select { width:100%; padding:8px; border-radius:6px; border:1px solid var
     <div>
       <button class="secondary" id="importBtn">Import</button>
       <button class="secondary" id="demoBtn">Demo</button>
+      <button class="secondary" id="settingsBtn">Einstellungen</button>
+      <button class="secondary" id="settingsBtn">Einstellungen</button>
       <button id="newBtn">+ Show</button>
     </div>
   </div>
@@ -75,7 +79,37 @@ input, select { width:100%; padding:8px; border-radius:6px; border:1px solid var
 <input type="file" id="importFile" accept=".json" style="display:none">
 <div id="error" class="error" style="display:none;"></div>
 
-<div class="modal" id="cueModal">
+<div class="modal" id="settingsModal">
+  <div class="modal-box">
+    <h3>Einstellungen</h3>
+    <div class="form-group">
+      <label>Design</label>
+      <select id="themeSelect">
+        <option value="dark">Dunkel</option>
+        <option value="light">Hell</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Standard-Lautstärke (%)</label>
+      <input type="number" id="defaultVol" min="0" max="100" value="100">
+    </div>
+    <div class="form-group">
+      <button class="secondary" id="clearCacheBtn" style="width:100%;">Cache leeren & neu laden</button>
+      <p style="font-size:12px; color:var(--dim); margin-top:4px;">Lädt die neueste Version der App.</p>
+    </div>
+    <div class="form-group">
+      <button class="danger" id="resetDataBtn" style="width:100%;">Alle Shows löschen</button>
+    </div>
+    <div style="margin-top:20px; font-size:12px; color:var(--dim);">
+      LiveCue v1.2<br>
+      Selfie-Remote: Volume Up = GO
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+      <button class="secondary" onclick="closeSettings()">Schließen</button>
+      <button onclick="saveSettings()">Speichern</button>
+    </div>
+  </div>
+</div>
   <div class="modal-box">
     <h3 id="cueModalTitle">Cue</h3>
     <div class="form-group"><label>Titel</label><input id="cueTitle"></div>
@@ -113,6 +147,7 @@ try {
 
   async function init() {
     db = await openDB();
+    if (localStorage.getItem('livecue-theme') === 'light') document.body.classList.add('light');
     renderHome();
     document.getElementById('demoBtn').onclick = demo;
     document.getElementById('newBtn').onclick = async () => {
@@ -132,7 +167,7 @@ try {
     document.getElementById('pauseBtn').onclick = () => playing.forEach(a => a.pause());
     document.getElementById('stopBtn').onclick = stopAll;
     document.getElementById('editBtn').onclick = () => { editMode = !editMode; document.getElementById('editBtn').textContent = editMode ? 'Done' : 'Edit'; renderPlayer(); };
-    document.getElementById('exportBtn').onclick = exportShow;
+    document.getElementById('settingsBtn').onclick = openSettings;
 
     // Remote / Keyboard
     document.addEventListener('keydown', e => {
@@ -432,7 +467,49 @@ try {
     }
   }
 
-  function exportShow() {
+  function openSettings() {
+    document.getElementById('themeSelect').value = localStorage.getItem('livecue-theme') || 'dark';
+    document.getElementById('defaultVol').value = localStorage.getItem('livecue-vol') || 100;
+    document.getElementById('settingsModal').classList.add('active');
+  }
+  window.closeSettings = () => document.getElementById('settingsModal').classList.remove('active');
+
+  window.saveSettings = () => {
+    const theme = document.getElementById('themeSelect').value;
+    const vol = document.getElementById('defaultVol').value;
+    localStorage.setItem('livecue-theme', theme);
+    localStorage.setItem('livecue-vol', vol);
+    document.body.classList.toggle('light', theme === 'light');
+    closeSettings();
+  };
+
+  document.getElementById('clearCacheBtn').onclick = async () => {
+    if ('caches' in window) {
+      const names = await caches.keys();
+      await Promise.all(names.map(n => caches.delete(n)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+    localStorage.clear();
+    location.reload(true);
+  };
+
+  document.getElementById('resetDataBtn').onclick = async () => {
+    if (confirm('Wirklich alle Shows und Audios löschen?')) {
+      await new Promise(r => {
+        const t = db.transaction(['shows','audio'], 'readwrite');
+        t.objectStore('shows').clear();
+        t.objectStore('audio').clear();
+        t.oncomplete = r;
+      });
+      show = null;
+      renderHome();
+      closeSettings();
+      alert('Alle Daten gelöscht');
+    }
+  };
     if (!show) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(show, null, 2)], {type:'application/json'}));
