@@ -479,7 +479,7 @@ function setupEvents() {
     document.getElementById('home').style.display = 'block';
     renderShows();
   };
-  document.getElementById('importBtn').onclick = () => document.getElementById('importFile').click();
+  document.getElementById('demoBtn').onclick = startDemo;
   document.getElementById('themeToggle').onclick = toggleTheme;
   document.getElementById('helpBtn').onclick = () => openModal('helpModal');
   document.getElementById('editToggle').onclick = toggleEdit;
@@ -590,6 +590,45 @@ async function deleteShowConfirm(id) {
     await deleteShow(id);
     renderShows();
   }
+}
+
+async function startDemo() {
+  const demoShow = {
+    id: 'demo-' + Date.now(),
+    name: 'LiveCue Demo Show',
+    notes: 'Dies ist eine Demo. Alle Sounds werden mit dem Web Audio API generiert.',
+    cues: [
+      { id: 'd1', title: 'Intro Fanfare', subtitle: 'Willkommen', group: 'Preshow', volume: 80, fadeIn: 0.5, notes: 'Erster Cue' },
+      { id: 'd2', title: 'Hintergrundmusik', subtitle: 'Loop', group: 'Akt 1', volume: 60, loop: true },
+      { id: 'd3', title: 'Voiceover', subtitle: 'Ducking', group: 'Akt 1', volume: 100, duck: 70 },
+      { id: 'd4', title: 'Soundeffekt', subtitle: 'Fade Out', group: 'Akt 1', volume: 90, fadeOut: 1.5 },
+      { id: 'd5', title: 'Finale', subtitle: 'Auto-Follow', group: 'Finale', volume: 100, autoFollow: true }
+    ],
+    hits: [
+      { id: 'h1', name: 'Applaus', color: 'green', volume: 90 },
+      { id: 'h2', name: 'Lachen', color: 'yellow', volume: 80 },
+      { id: 'h3', name: 'Donner', color: 'blue', volume: 100 },
+      { id: 'h4', name: 'Glocke', color: 'purple', volume: 85 }
+    ]
+  };
+  await saveShow(demoShow);
+  await openShow(demoShow.id);
+}
+
+function playDemoSound(freq, dur, type = 'sine') {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.25, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + dur);
+  } catch (e) {}
 }
 
 async function openShow(id) {
@@ -788,6 +827,11 @@ async function go() {
 }
 
 async function playCue(cue) {
+  if (currentShow && currentShow.id && currentShow.id.startsWith('demo-')) {
+    const freqs = { d1: 440, d2: 330, d3: 520, d4: 280, d5: 660 };
+    playDemoSound(freqs[cue.id] || 440, cue.loop ? 4 : 2, cue.id === 'd4' ? 'square' : 'sine');
+    return;
+  }
   if (!cue.audioId || !audioBlobs.has(cue.audioId)) return;
   stopAudio(cue.id);
   const audio = new Audio(audioBlobs.get(cue.audioId));
@@ -838,6 +882,11 @@ async function playCue(cue) {
 
 function playHit(index) {
   const hit = currentShow.hits[index];
+  if (currentShow && currentShow.id && currentShow.id.startsWith('demo-')) {
+    const freqs = { h1: 600, h2: 400, h3: 150, h4: 800 };
+    playDemoSound(freqs[hit.id] || 500, 0.8, 'triangle');
+    return;
+  }
   if (!hit || !hit.audioId || !audioBlobs.has(hit.audioId)) return;
   stopAudio(hit.id);
   const audio = new Audio(audioBlobs.get(hit.audioId));
