@@ -433,6 +433,8 @@ let db;
 let currentShow = null;
 let editMode = false;
 let selectedCueIndex = 0;
+let playingAudios = new Map();
+let audioBlobs = new Map();
 let undoStack = [];
 let showTimerInterval = null;
 let showStartTime = null;
@@ -443,14 +445,6 @@ let isLightMode = localStorage.getItem('livecue-theme') === 'light';
 function pushUndo() {
   if (currentShow) undoStack.push(JSON.stringify(currentShow));
   if (undoStack.length > 20) undoStack.shift();
-}
-
-function undo() {
-  if (undoStack.length === 0) return;
-  const prev = JSON.parse(undoStack.pop());
-  currentShow = prev;
-  saveShow(currentShow);
-  renderPlayer();
 }
 
 async function openDB() {
@@ -468,6 +462,8 @@ async function openDB() {
 
 async function init() {
   db = await openDB();
+  if (isLightMode) document.body.classList.add('light');
+  document.getElementById('themeToggle').textContent = isLightMode ? '🌙' : '☀️';
   renderShows();
   setupEvents();
 }
@@ -525,65 +521,28 @@ async function renderShows() {
   const shows = await getShows();
   const list = document.getElementById('showList');
   if (shows.length === 0) {
-    list.innerHTML = '<div class="empty">Keine Shows. Erstelle eine neue!</div>';
+    list.innerHTML = '<div class="empty">Keine Shows. Erstelle eine neue oder starte die Demo!</div>';
     return;
   }
   list.innerHTML = shows.map(s => `
     <div class="show-item" onclick="openShow('${s.id}')">
       <div class="show-info">
         <h3>${escapeHtml(s.name)}</h3>
-        <p>${s.cues?.length || 0} Cues · ${s.hits?.length || 0} Hits</p>
+        <p>${(s.cues||[]).length} Cues · ${(s.hits||[]).length} Hits</p>
       </div>
       <button class="danger" onclick="event.stopPropagation(); deleteShowConfirm('${s.id}')">Löschen</button>
     </div>
   `).join('');
 }
 
-function escapeHtml(t) { 
+function escapeHtml(t) {
   if (!t) return '';
-  return String(t).replace(/[&<>"']/g, m => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[m])); 
+  return String(t).replace(/[&<>"']/g, m => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[m]));
 }
 
-function exportShow() {
-  if (!currentShow) return;
-  const data = JSON.stringify(currentShow, null, 2);
-  const blob = new Blob([data], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = (currentShow.name || 'show') + '.livecue.json';
-  a.click();
-}
-
-function importShow(file) {
-  const reader = new FileReader();
-  reader.onload = async e => {
-    try {
-      const show = JSON.parse(e.target.result);
-      show.id = Date.now().toString();
-      await saveShow(show);
-      renderShows();
-      alert('Show importiert');
-    } catch (err) {
-      alert('Ungültige Datei');
-    }
-  };
-  reader.readAsText(file);
-}
-
-function saveShowNotes() {
-  if (currentShow) {
-    currentShow.notes = document.getElementById('showNotes').value;
-    saveShow(currentShow);
-  }
-  closeModal('notesModal');
-}
+async function createShow() {
   const name = document.getElementById('showNameInput').value.trim() || 'Neue Show';
-  const show = {
-    id: Date.now().toString(),
-    name,
-    cues: [],
-    hits: []
-  };
+  const show = { id: Date.now().toString(), name, cues: [], hits: [] };
   await saveShow(show);
   closeModal('showModal');
   document.getElementById('showNameInput').value = '';
@@ -601,9 +560,9 @@ async function startDemo() {
   const demoShow = {
     id: 'demo-' + Date.now(),
     name: 'LiveCue Demo Show',
-    notes: 'Dies ist eine Demo. Alle Sounds werden mit dem Web Audio API generiert.',
+    notes: 'Demo mit generierten Tönen',
     cues: [
-      { id: 'd1', title: 'Intro Fanfare', subtitle: 'Willkommen', group: 'Preshow', volume: 80, fadeIn: 0.5, notes: 'Erster Cue' },
+      { id: 'd1', title: 'Intro Fanfare', subtitle: 'Willkommen', group: 'Preshow', volume: 80, fadeIn: 0.5 },
       { id: 'd2', title: 'Hintergrundmusik', subtitle: 'Loop', group: 'Akt 1', volume: 60, loop: true },
       { id: 'd3', title: 'Voiceover', subtitle: 'Ducking', group: 'Akt 1', volume: 100, duck: 70 },
       { id: 'd4', title: 'Soundeffekt', subtitle: 'Fade Out', group: 'Akt 1', volume: 90, fadeOut: 1.5 },
@@ -684,22 +643,7 @@ function toggleTheme() {
   document.getElementById('themeToggle').textContent = isLightMode ? '🌙' : '☀️';
 }
 
-function startShowTimer() {
-  if (showTimerInterval) return;
-  showStartTime = Date.now();
-  showTimerInterval = setInterval(() => {
-    const secs = Math.floor((Date.now() - showStartTime) / 1000);
-    const m = String(Math.floor(secs / 60)).padStart(2, '0');
-    const s = String(secs % 60).padStart(2, '0');
-    document.getElementById('showTimer').textContent = m + ':' + s;
-  }, 1000);
-}
-
-function resetShowTimer() {
-  clearInterval(showTimerInterval);
-  showTimerInterval = null;
-  document.getElementById('showTimer').textContent = '00:00';
-}
+function toggleEdit() {
   editMode = !editMode;
   document.getElementById('editToggle').textContent = editMode ? 'Done' : 'Edit';
   renderPlayer();
@@ -739,23 +683,6 @@ function renderCues() {
   });
   list.innerHTML = html + (editMode ? '<div style="text-align:center;margin:12px;"><button onclick="addCue()">+ Cue hinzufügen</button></div>' : '');
 }
-  const list = document.getElementById('cueList');
-  const cues = currentShow.cues || [];
-  if (cues.length === 0) {
-    list.innerHTML = '<div class="empty">Keine Cues. ' + (editMode ? 'Füge welche hinzu!' : '') + '</div>';
-    if (editMode) list.innerHTML += '<div style="text-align:center;margin-top:12px;"><button onclick="addCue()">+ Cue hinzufügen</button></div>';
-    return;
-  }
-  list.innerHTML = cues.map((c, i) => `
-    <div class="cue-item ${i === selectedCueIndex ? 'selected' : ''} ${isPlaying(c.id) ? 'playing' : ''}" onclick="selectCue(${i})">
-      <div>
-        <div class="cue-title">${escapeHtml(c.title || 'Cue ' + (i+1))}</div>
-        <div class="cue-sub">${escapeHtml(c.subtitle || '')} ${c.link ? '🔗' : ''}</div>
-      </div>
-      ${editMode ? `<button class="secondary" onclick="event.stopPropagation(); editCue(${i})">Edit</button> <button class="danger" onclick="event.stopPropagation(); deleteCue(${i})">✕</button>` : ''}
-    </div>
-  `).join('') + (editMode ? '<div style="text-align:center;margin:12px;"><button onclick="addCue()">+ Cue hinzufügen</button></div>' : '');
-}
 
 function renderHits() {
   const grid = document.getElementById('hitsGrid');
@@ -774,28 +701,14 @@ function renderHits() {
   }).join('') + (editMode ? '<button class="hit-btn" style="background:var(--surface2);border:2px dashed var(--border);" onclick="addHit()">+</button>' : '');
 
   const pageNav = document.getElementById('hitPages');
-  pageNav.innerHTML = pages > 1 ? Array.from({length: pages}, (_, p) => 
-    `<button class="secondary" style="padding:4px 8px; margin:0 2px; ${p===currentHitPage?'background:var(--accent)':''}" onclick="currentHitPage=${p}; renderHits()">${p+1}</button>`
-  ).join('') : '';
-}
-  const grid = document.getElementById('hitsGrid');
-  const hits = currentShow.hits || [];
-  grid.innerHTML = hits.map((h, i) => `
-    <button class="hit-btn" style="background:var(--hit-${h.color || 'grey'})" 
-            onmousedown="playHit(${i})" onmouseup="stopHit(${i})" ontouchstart="playHit(${i})" ontouchend="stopHit(${i})">
-      ${escapeHtml(h.name || 'Hit')}
-    </button>
-  `).join('') + (editMode ? '<button class="hit-btn" style="background:var(--surface2);border:2px dashed var(--border);" onclick="addHit()">+</button>' : '');
+  if (pageNav) {
+    pageNav.innerHTML = pages > 1 ? Array.from({length: pages}, (_, p) => 
+      `<button class="secondary" style="padding:4px 8px; margin:0 2px; ${p===currentHitPage?'background:var(--accent)':''}" onclick="currentHitPage=${p}; renderHits()">${p+1}</button>`
+    ).join('') : '';
+  }
 }
 
-function previewCue(i) {
-  const cue = currentShow.cues[i];
-  if (!cue || !cue.audioId || !audioBlobs.has(cue.audioId)) return;
-  const audio = new Audio(audioBlobs.get(cue.audioId));
-  audio.volume = (cue.volume || 100) / 100 * (document.getElementById('masterVolume').value / 100);
-  audio.play();
-  setTimeout(() => audio.pause(), 8000);
-}
+function selectCue(i) {
   if (editMode) return;
   selectedCueIndex = i;
   renderCues();
@@ -807,14 +720,7 @@ function isPlaying(id) { return playingAudios.has(id); }
 function updateGoButton() {
   const btn = document.getElementById('goBtn');
   const cues = currentShow.cues || [];
-  if (cues.length === 0 || selectedCueIndex >= cues.length) {
-    btn.disabled = true;
-    btn.textContent = 'GO';
-    return;
-  }
-  btn.disabled = false;
-  const cue = cues[selectedCueIndex];
-  btn.textContent = isPlaying(cue.id) ? 'GO' : 'GO';
+  btn.disabled = cues.length === 0 || selectedCueIndex >= cues.length;
 }
 
 async function go() {
@@ -823,10 +729,7 @@ async function go() {
   const cue = cues[selectedCueIndex];
   if (!showTimerInterval) startShowTimer();
   await playCue(cue);
-  // Advance selection after starting
-  if (selectedCueIndex < cues.length - 1) {
-    selectedCueIndex++;
-  }
+  if (selectedCueIndex < cues.length - 1) selectedCueIndex++;
   renderCues();
   updateGoButton();
 }
@@ -841,11 +744,7 @@ async function playCue(cue) {
   stopAudio(cue.id);
   const audio = new Audio(audioBlobs.get(cue.audioId));
   audio.volume = (cue.volume || 100) / 100 * (document.getElementById('masterVolume').value / 100);
-  audio.loop = cue.loop === true || cue.loop === 'true';
-  // Simple pan via stereo (basic)
-  if (cue.pan && window.AudioContext) {
-    // For simplicity we use volume; full Web Audio pan can be added later
-  }
+  audio.loop = !!cue.loop;
   if (cue.stopOthers) stopAllExcept(cue.id);
   audio.play().catch(e => console.error(e));
   playingAudios.set(cue.id, audio);
@@ -860,17 +759,7 @@ async function playCue(cue) {
       }
     }
   };
-  // Fade out near end
-  if (cue.fadeOut > 0 && audio.duration) {
-    const fadeStart = audio.duration - cue.fadeOut;
-    const checkFade = setInterval(() => {
-      if (audio.currentTime >= fadeStart && audio.volume > 0) {
-        const progress = (audio.currentTime - fadeStart) / cue.fadeOut;
-        audio.volume = Math.max(0, (cue.volume || 100) / 100 * (1 - progress));
-      }
-      if (audio.ended || audio.paused) clearInterval(checkFade);
-    }, 100);
-  }
+  if (cue.fadeIn > 0) {
     audio.volume = 0;
     const target = (cue.volume || 100) / 100 * (document.getElementById('masterVolume').value / 100);
     const steps = 20;
@@ -887,12 +776,13 @@ async function playCue(cue) {
 
 function playHit(index) {
   const hit = currentShow.hits[index];
+  if (!hit) return;
   if (currentShow && currentShow.id && currentShow.id.startsWith('demo-')) {
     const freqs = { h1: 600, h2: 400, h3: 150, h4: 800 };
     playDemoSound(freqs[hit.id] || 500, 0.8, 'triangle');
     return;
   }
-  if (!hit || !hit.audioId || !audioBlobs.has(hit.audioId)) return;
+  if (!hit.audioId || !audioBlobs.has(hit.audioId)) return;
   stopAudio(hit.id);
   const audio = new Audio(audioBlobs.get(hit.audioId));
   audio.volume = (hit.volume || 100) / 100 * (document.getElementById('masterVolume').value / 100);
@@ -936,10 +826,32 @@ function pauseAll() {
 }
 
 function updateMasterVolume(v) {
-  playingAudios.forEach(a => {
-    // Approximate; real per-cue relative volume would need tracking
-    a.volume = v;
-  });
+  playingAudios.forEach(a => a.volume = v);
+}
+
+function startShowTimer() {
+  if (showTimerInterval) return;
+  showStartTime = Date.now();
+  showTimerInterval = setInterval(() => {
+    const secs = Math.floor((Date.now() - showStartTime) / 1000);
+    const m = String(Math.floor(secs / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    document.getElementById('showTimer').textContent = m + ':' + s;
+  }, 1000);
+}
+
+function previewCue(i) {
+  const cue = currentShow.cues[i];
+  if (!cue) return;
+  if (currentShow.id && currentShow.id.startsWith('demo-')) {
+    playDemoSound(440, 2);
+    return;
+  }
+  if (!cue.audioId || !audioBlobs.has(cue.audioId)) return;
+  const audio = new Audio(audioBlobs.get(cue.audioId));
+  audio.volume = (cue.volume || 100) / 100 * (document.getElementById('masterVolume').value / 100);
+  audio.play();
+  setTimeout(() => audio.pause(), 8000);
 }
 
 function deleteCue(i) {
@@ -951,40 +863,8 @@ function deleteCue(i) {
   }
 }
 
-document.addEventListener('keydown', e => {
-  if (editMode || document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
-
-  const code = e.code || e.key;
-  const key = (e.key || '').toLowerCase();
-
-  // GO triggers: Space, Volume Up, Media Play/Pause, Next Track, Enter
-  if (code === 'Space' || code === 'VolumeUp' || code === 'AudioVolumeUp' || 
-      code === 'MediaPlayPause' || code === 'MediaTrackNext' || code === 'Enter' ||
-      key === ' ' || key === 'arrowup' || key === 'mediaplaypause' || key === 'mediatracknext') {
-    e.preventDefault();
-    go();
-    return;
-  }
-
-  // Pause / Stop: Volume Down, Media Stop, Escape
-  if (code === 'VolumeDown' || code === 'AudioVolumeDown' || code === 'MediaStop' || code === 'Escape' ||
-      key === 'arrowdown' || key === 'mediastop') {
-    e.preventDefault();
-    if (code === 'Escape' || key === 'mediastop') {
-      stopAll();
-    } else {
-      pauseAll();
-    }
-  }
-});
-
-function addCue() {
-  openCueModal(-1);
-}
-
-function editCue(i) {
-  openCueModal(i);
-}
+function addCue() { openCueModal(-1); }
+function editCue(i) { openCueModal(i); }
 
 function openCueModal(index) {
   const isNew = index < 0;
@@ -992,6 +872,8 @@ function openCueModal(index) {
   const cue = isNew ? {} : currentShow.cues[index];
   document.getElementById('cueTitle').value = cue.title || '';
   document.getElementById('cueSubtitle').value = cue.subtitle || '';
+  document.getElementById('cueGroup').value = cue.group || '';
+  document.getElementById('cueNotes').value = cue.notes || '';
   document.getElementById('cueVolume').value = cue.volume ?? 100;
   document.getElementById('cuePan').value = cue.pan ?? 0;
   document.getElementById('cueFadeIn').value = cue.fadeIn ?? 0;
@@ -1021,6 +903,8 @@ async function saveCue() {
     id: index >= 0 ? currentShow.cues[index].id : Date.now().toString(),
     title: document.getElementById('cueTitle').value,
     subtitle: document.getElementById('cueSubtitle').value,
+    group: document.getElementById('cueGroup').value,
+    notes: document.getElementById('cueNotes').value,
     audioId,
     volume: parseFloat(document.getElementById('cueVolume').value) || 100,
     pan: parseFloat(document.getElementById('cuePan').value) || 0,
@@ -1044,16 +928,7 @@ async function saveCue() {
   renderPlayer();
 }
 
-function openExternalLink() {
-  const url = document.getElementById('cueLink').value.trim();
-  if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
-    window.open(url, '_blank');
-  } else if (url) {
-    alert('Bitte eine gültige URL einfügen');
-  }
-}
-  openHitModal(-1);
-}
+function addHit() { openHitModal(-1); }
 
 function openHitModal(index) {
   document.getElementById('hitName').value = '';
@@ -1065,7 +940,6 @@ function openHitModal(index) {
 }
 
 async function saveHit() {
-  const index = parseInt(document.getElementById('hitModal').dataset.index);
   const fileInput = document.getElementById('hitFile');
   let audioId = null;
   if (fileInput.files[0]) {
@@ -1087,22 +961,37 @@ async function saveHit() {
   renderHits();
 }
 
-// Media Session API — bessere Unterstützung für Bluetooth-Remotes und Selfie-Sticks
+function openExternalLink() {
+  const url = document.getElementById('cueLink').value.trim();
+  if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+    window.open(url, '_blank');
+  } else if (url) {
+    alert('Bitte eine gültige URL einfügen');
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (editMode || document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+  const code = e.code || e.key;
+  const key = (e.key || '').toLowerCase();
+  if (code === 'Space' || code === 'VolumeUp' || code === 'AudioVolumeUp' || code === 'MediaPlayPause' || code === 'MediaTrackNext' || code === 'Enter' || key === ' ') {
+    e.preventDefault();
+    go();
+  }
+  if (code === 'VolumeDown' || code === 'AudioVolumeDown' || code === 'Escape') {
+    e.preventDefault();
+    if (code === 'Escape') stopAll(); else pauseAll();
+  }
+});
+
 if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('play', () => go());
   navigator.mediaSession.setActionHandler('pause', () => pauseAll());
-  navigator.mediaSession.setActionHandler('stop', () => stopAll());
   navigator.mediaSession.setActionHandler('nexttrack', () => go());
-  navigator.mediaSession.setActionHandler('previoustrack', () => {
-    if (selectedCueIndex > 0) {
-      selectedCueIndex--;
-      renderCues();
-      updateGoButton();
-    }
-  });
 }
 
 init();
+
 </script>
 </body>
 </html>
