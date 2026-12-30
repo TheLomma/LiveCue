@@ -539,7 +539,10 @@ async function renderShows() {
   `).join('');
 }
 
-function escapeHtml(t) { return t.replace(/[&<>"']/g, m => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[m])); }
+function escapeHtml(t) { 
+  if (!t) return '';
+  return String(t).replace(/[&<>"']/g, m => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[m])); 
+}
 
 function exportShow() {
   if (!currentShow) return;
