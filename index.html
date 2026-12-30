@@ -15,9 +15,10 @@
 * { box-sizing:border-box; margin:0; padding:0; }
 body { font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); height:100vh; }
 #app { height:100%; display:flex; flex-direction:column; }
-.header { padding:16px; display:flex; justify-content:space-between; align-items:center; background:var(--surface); border-bottom:1px solid var(--border); }
-button { background:var(--accent); color:#fff; border:none; padding:10px 16px; border-radius:8px; font-weight:600; cursor:pointer; }
+.header { padding:16px; display:flex; justify-content:space-between; align-items:center; background:var(--surface); border-bottom:1px solid var(--border); flex-wrap:wrap; gap:8px; }
+button { background:var(--accent); color:#fff; border:none; padding:10px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:14px; }
 button.secondary { background:#374151; }
+button.danger { background:#ef4444; }
 button.go { background:var(--go); font-size:24px; padding:16px 32px; border-radius:12px; }
 #home { padding:20px; flex:1; overflow:auto; }
 .show-item { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; }
@@ -25,12 +26,20 @@ button.go { background:var(--go); font-size:24px; padding:16px 32px; border-radi
 #player.active { display:flex; }
 .player-main { display:flex; flex:1; overflow:hidden; }
 .cue-list { flex:1; overflow:auto; padding:8px; }
-.cue-item { padding:12px; border-radius:8px; margin-bottom:4px; background:var(--surface); }
+.cue-item { padding:12px; border-radius:8px; margin-bottom:4px; background:var(--surface); display:flex; justify-content:space-between; align-items:center; }
 .cue-item.selected { outline:2px solid var(--accent); }
+.group-header { margin:12px 4px 4px; font-size:12px; color:var(--dim); font-weight:600; text-transform:uppercase; }
 .hits { width:100%; max-height:220px; background:var(--surface); border-top:1px solid var(--border); padding:10px; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; overflow:auto; }
-.hit { aspect-ratio:1; border-radius:10px; border:none; color:#fff; font-weight:700; }
-.controls { padding:12px; display:flex; justify-content:center; gap:10px; background:var(--surface); border-top:1px solid var(--border); }
+.hit { aspect-ratio:1; border-radius:10px; border:none; color:#fff; font-weight:700; min-height:60px; }
+.controls { padding:12px; display:flex; justify-content:center; gap:10px; background:var(--surface); border-top:1px solid var(--border); flex-wrap:wrap; }
+.modal { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; z-index:100; }
+.modal.active { display:flex; }
+.modal-box { background:var(--surface); padding:20px; border-radius:12px; width:90%; max-width:400px; }
+.form-group { margin-bottom:12px; }
+.form-group label { display:block; margin-bottom:4px; font-size:13px; color:var(--dim); }
+input, select { width:100%; padding:8px; border-radius:6px; border:1px solid var(--border); background:#111; color:var(--text); font-size:16px; }
 .error { color:#ef4444; padding:20px; text-align:center; }
+@media (max-width:600px) { .hits { grid-template-columns:repeat(3,1fr); } }
 </style>
 </head>
 <body>
@@ -38,6 +47,7 @@ button.go { background:var(--go); font-size:24px; padding:16px 32px; border-radi
   <div class="header">
     <h1 style="font-size:22px;">LiveCue</h1>
     <div>
+      <button class="secondary" id="importBtn">Import</button>
       <button class="secondary" id="demoBtn">Demo</button>
       <button id="newBtn">+ Show</button>
     </div>
@@ -48,6 +58,8 @@ button.go { background:var(--go); font-size:24px; padding:16px 32px; border-radi
       <button class="secondary" id="backBtn">← Zurück</button>
       <span id="title"></span>
       <span id="timer">00:00</span>
+      <button class="secondary" id="editBtn">Edit</button>
+      <button class="secondary" id="exportBtn">Export</button>
     </div>
     <div class="player-main">
       <div id="cues" class="cue-list"></div>
@@ -60,19 +72,39 @@ button.go { background:var(--go); font-size:24px; padding:16px 32px; border-radi
     </div>
   </div>
 </div>
+<input type="file" id="importFile" accept=".json" style="display:none">
 <div id="error" class="error" style="display:none;"></div>
+
+<div class="modal" id="cueModal">
+  <div class="modal-box">
+    <h3 id="cueModalTitle">Cue</h3>
+    <div class="form-group"><label>Titel</label><input id="cueTitle"></div>
+    <div class="form-group"><label>Gruppe</label><input id="cueGroup" placeholder="z.B. Akt 1"></div>
+    <div class="form-group"><label>Audio-Datei</label><input type="file" id="cueFile" accept="audio/*"></div>
+    <div class="form-group"><label>Lautstärke (%)</label><input type="number" id="cueVol" min="0" max="100" value="100"></div>
+    <div class="form-group"><label>Fade In (s)</label><input type="number" id="cueFadeIn" min="0" step="0.1" value="0"></div>
+    <div class="form-group"><label>Fade Out (s)</label><input type="number" id="cueFadeOut" min="0" step="0.1" value="0"></div>
+    <div class="form-group"><label>Loop</label><select id="cueLoop"><option value="false">Nein</option><option value="true">Ja</option></select></div>
+    <div class="form-group"><label>Stop Others</label><select id="cueStopOthers"><option value="false">Nein</option><option value="true">Ja</option></select></div>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+      <button class="secondary" onclick="closeModal()">Abbrechen</button>
+      <button onclick="saveCue()">Speichern</button>
+    </div>
+  </div>
+</div>
 
 <script>
 try {
   const DB = 'LiveCueDB';
-  let db, show = null, idx = 0, playing = new Map(), timer = null, start = 0;
+  let db, show = null, idx = 0, playing = new Map(), blobs = new Map(), timer = null, startTime = 0, editMode = false, currentCueIdx = -1;
 
   async function openDB() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open(DB, 1);
+      const r = indexedDB.open(DB, 2);
       r.onupgradeneeded = e => {
         const d = e.target.result;
         if (!d.objectStoreNames.contains('shows')) d.createObjectStore('shows', {keyPath:'id'});
+        if (!d.objectStoreNames.contains('audio')) d.createObjectStore('audio');
       };
       r.onsuccess = e => res(e.target.result);
       r.onerror = rej;
@@ -83,11 +115,15 @@ try {
     db = await openDB();
     renderHome();
     document.getElementById('demoBtn').onclick = demo;
-    document.getElementById('newBtn').onclick = () => {
+    document.getElementById('newBtn').onclick = async () => {
       const n = prompt('Show-Name') || 'Neue Show';
-      save({id:Date.now().toString(), name:n, cues:[], hits:[]}).then(renderHome);
+      await save({id:Date.now().toString(), name:n, cues:[], hits:[]});
+      renderHome();
     };
+    document.getElementById('importBtn').onclick = () => document.getElementById('importFile').click();
+    document.getElementById('importFile').onchange = e => { if (e.target.files[0]) importShow(e.target.files[0]); };
     document.getElementById('backBtn').onclick = () => {
+      stopAll();
       document.getElementById('player').classList.remove('active');
       document.getElementById('home').style.display = 'block';
       renderHome();
@@ -95,6 +131,24 @@ try {
     document.getElementById('goBtn').onclick = go;
     document.getElementById('pauseBtn').onclick = () => playing.forEach(a => a.pause());
     document.getElementById('stopBtn').onclick = stopAll;
+    document.getElementById('editBtn').onclick = () => { editMode = !editMode; document.getElementById('editBtn').textContent = editMode ? 'Done' : 'Edit'; renderPlayer(); };
+    document.getElementById('exportBtn').onclick = exportShow;
+
+    // Remote / Keyboard
+    document.addEventListener('keydown', e => {
+      if (editMode || ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
+      const c = e.code || e.key;
+      if (c === 'Space' || c === 'VolumeUp' || c === 'AudioVolumeUp' || c === 'MediaPlayPause' || c === 'MediaTrackNext' || c === 'Enter' || e.key === ' ') {
+        e.preventDefault(); go();
+      }
+      if (c === 'VolumeDown' || c === 'AudioVolumeDown') { e.preventDefault(); playing.forEach(a => a.pause()); }
+      if (c === 'Escape' || c === 'MediaStop') { e.preventDefault(); stopAll(); }
+    });
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.setActionHandler('play', () => go());
+      navigator.mediaSession.setActionHandler('pause', () => playing.forEach(a => a.pause()));
+      navigator.mediaSession.setActionHandler('nexttrack', () => go());
+    }
   }
 
   async function allShows() {
@@ -110,6 +164,30 @@ try {
       t.oncomplete = r;
     });
   }
+  async function getAudio(id) {
+    return new Promise(r => {
+      const t = db.transaction('audio').objectStore('audio').get(id);
+      t.onsuccess = () => r(t.result);
+    });
+  }
+  async function storeAudio(id, file) {
+    return new Promise(r => {
+      const t = db.transaction('audio','readwrite');
+      t.objectStore('audio').put(file, id);
+      t.oncomplete = r;
+    });
+  }
+
+  async function loadBlobs() {
+    blobs.clear();
+    const ids = new Set();
+    (show.cues||[]).forEach(c => c.audioId && ids.add(c.audioId));
+    (show.hits||[]).forEach(h => h.audioId && ids.add(h.audioId));
+    for (const id of ids) {
+      const blob = await getAudio(id);
+      if (blob) blobs.set(id, URL.createObjectURL(blob));
+    }
+  }
 
   async function renderHome() {
     const shows = await allShows();
@@ -120,10 +198,12 @@ try {
     }
     el.innerHTML = shows.map(s => `
       <div class="show-item" onclick="openShow('${s.id}')">
-        <div><b>${s.name}</b><br><small style="color:var(--dim)">${(s.cues||[]).length} Cues</small></div>
-        <button class="secondary" onclick="event.stopPropagation();del('${s.id}')">Löschen</button>
+        <div><b>${escapeHtml(s.name)}</b><br><small style="color:var(--dim)">${(s.cues||[]).length} Cues</small></div>
+        <button class="danger" onclick="event.stopPropagation();del('${s.id}')">Löschen</button>
       </div>`).join('');
   }
+
+  function escapeHtml(t) { return String(t||'').replace(/[&<>"']/g, m => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[m])); }
 
   window.del = async id => {
     if (confirm('Löschen?')) {
@@ -140,10 +220,13 @@ try {
     const shows = await allShows();
     show = shows.find(s => s.id === id);
     if (!show) return;
+    await loadBlobs();
     document.getElementById('home').style.display = 'none';
     document.getElementById('player').classList.add('active');
     document.getElementById('title').textContent = show.name;
     idx = 0;
+    editMode = false;
+    document.getElementById('editBtn').textContent = 'Edit';
     renderPlayer();
   };
 
@@ -152,10 +235,10 @@ try {
       id: 'demo-'+Date.now(),
       name: 'Demo Show',
       cues: [
-        {id:'c1', title:'Intro'},
-        {id:'c2', title:'Musik'},
-        {id:'c3', title:'Effekt'},
-        {id:'c4', title:'Finale'}
+        {id:'c1', title:'Intro', group:'Preshow', volume:80, fadeIn:0.5},
+        {id:'c2', title:'Musik', group:'Akt 1', volume:60, loop:true},
+        {id:'c3', title:'Effekt', group:'Akt 1', volume:90, fadeOut:1},
+        {id:'c4', title:'Finale', group:'Finale', volume:100}
       ],
       hits: [
         {id:'h1', name:'Applaus', color:'#10b981'},
@@ -182,35 +265,193 @@ try {
 
   function renderPlayer() {
     const cues = show.cues || [];
-    document.getElementById('cues').innerHTML = cues.map((c,i) => 
-      `<div class="cue-item ${i===idx?'selected':''}" onclick="idx=${i};renderPlayer()">${c.title}</div>`
-    ).join('') || '<p style="padding:20px;color:var(--dim)">Keine Cues</p>';
+    let html = '';
+    let lastG = null;
+    cues.forEach((c,i) => {
+      if (c.group && c.group !== lastG) {
+        html += `<div class="group-header">${escapeHtml(c.group)}</div>`;
+        lastG = c.group;
+      }
+      html += `<div class="cue-item ${i===idx?'selected':''}" onclick="selectCue(${i})">
+        <div>${escapeHtml(c.title||'Cue')}</div>
+        ${editMode ? `<button class="secondary" onclick="event.stopPropagation();editCue(${i})">Edit</button>` : ''}
+      </div>`;
+    });
+    document.getElementById('cues').innerHTML = html || '<p style="padding:20px;color:var(--dim)">Keine Cues</p>' + (editMode ? '<div style="text-align:center;margin:12px;"><button onclick="addCue()">+ Cue</button></div>' : '');
 
     const hits = show.hits || [];
     document.getElementById('hits').innerHTML = hits.map(h => 
-      `<button class="hit" style="background:${h.color||'#4b5563'}" onclick="tone(${h.id==='h1'?600:h.id==='h2'?400:200},0.6)">${h.name}</button>`
-    ).join('');
+      `<button class="hit" style="background:${h.color||'#4b5563'}" onclick="playHit('${h.id}')">${escapeHtml(h.name)}</button>`
+    ).join('') + (editMode ? '<button class="hit" style="background:#374151" onclick="addHit()">+</button>' : '');
+  }
+
+  window.selectCue = i => { if (!editMode) { idx = i; renderPlayer(); } };
+  window.addCue = () => openCueModal(-1);
+  window.editCue = i => openCueModal(i);
+
+  function openCueModal(i) {
+    currentCueIdx = i;
+    const c = i >= 0 ? show.cues[i] : {};
+    document.getElementById('cueModalTitle').textContent = i < 0 ? 'Neuer Cue' : 'Cue bearbeiten';
+    document.getElementById('cueTitle').value = c.title || '';
+    document.getElementById('cueGroup').value = c.group || '';
+    document.getElementById('cueVol').value = c.volume ?? 100;
+    document.getElementById('cueFadeIn').value = c.fadeIn ?? 0;
+    document.getElementById('cueFadeOut').value = c.fadeOut ?? 0;
+    document.getElementById('cueLoop').value = String(!!c.loop);
+    document.getElementById('cueStopOthers').value = String(!!c.stopOthers);
+    document.getElementById('cueFile').value = '';
+    document.getElementById('cueModal').classList.add('active');
+  }
+  window.closeModal = () => document.getElementById('cueModal').classList.remove('active');
+
+  window.saveCue = async () => {
+    const file = document.getElementById('cueFile').files[0];
+    let audioId = currentCueIdx >= 0 ? show.cues[currentCueIdx].audioId : null;
+    if (file) {
+      audioId = Date.now().toString() + Math.random().toString(36).slice(2);
+      await storeAudio(audioId, file);
+      blobs.set(audioId, URL.createObjectURL(file));
+    }
+    const cue = {
+      id: currentCueIdx >= 0 ? show.cues[currentCueIdx].id : Date.now().toString(),
+      title: document.getElementById('cueTitle').value || 'Cue',
+      group: document.getElementById('cueGroup').value,
+      audioId,
+      volume: +document.getElementById('cueVol').value || 100,
+      fadeIn: +document.getElementById('cueFadeIn').value || 0,
+      fadeOut: +document.getElementById('cueFadeOut').value || 0,
+      loop: document.getElementById('cueLoop').value === 'true',
+      stopOthers: document.getElementById('cueStopOthers').value === 'true'
+    };
+    if (currentCueIdx < 0) {
+      show.cues = show.cues || [];
+      show.cues.push(cue);
+    } else {
+      show.cues[currentCueIdx] = cue;
+    }
+    await save(show);
+    closeModal();
+    renderPlayer();
+  };
+
+  window.addHit = async () => {
+    const name = prompt('Hit-Name') || 'Hit';
+    const color = prompt('Farbe (hex oder Name)', '#3b82f6') || '#4b5563';
+    show.hits = show.hits || [];
+    show.hits.push({id: Date.now().toString(), name, color});
+    await save(show);
+    renderPlayer();
+  };
+
+  function playHit(id) {
+    const hit = (show.hits||[]).find(h => h.id === id);
+    if (!hit) return;
+    if (show.id && show.id.startsWith('demo-')) {
+      tone(id === 'h1' ? 600 : id === 'h2' ? 400 : 200, 0.6);
+      return;
+    }
+    if (hit.audioId && blobs.has(hit.audioId)) {
+      const a = new Audio(blobs.get(hit.audioId));
+      a.volume = 0.8;
+      a.play();
+    }
   }
 
   function go() {
     if (!show || !show.cues || idx >= show.cues.length) return;
     if (!timer) {
-      start = Date.now();
+      startTime = Date.now();
       timer = setInterval(() => {
-        const s = Math.floor((Date.now()-start)/1000);
+        const s = Math.floor((Date.now()-startTime)/1000);
         document.getElementById('timer').textContent = String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
       }, 1000);
     }
-    const freqs = [440,330,520,660];
-    tone(freqs[idx%freqs.length]||440, 1.5);
+    const cue = show.cues[idx];
+    playCue(cue);
     if (idx < show.cues.length-1) idx++;
     renderPlayer();
   }
 
+  function playCue(cue) {
+    if (show.id && show.id.startsWith('demo-')) {
+      const freqs = {c1:440, c2:330, c3:520, c4:660};
+      tone(freqs[cue.id] || 440, 2);
+      return;
+    }
+    if (!cue.audioId || !blobs.has(cue.audioId)) return;
+    if (cue.stopOthers) stopAllExcept(cue.id);
+    const a = new Audio(blobs.get(cue.audioId));
+    const vol = (cue.volume || 100) / 100;
+    a.volume = vol;
+    a.loop = !!cue.loop;
+    a.play().catch(console.error);
+    playing.set(cue.id, a);
+
+    // Fade in
+    if (cue.fadeIn > 0) {
+      a.volume = 0;
+      const steps = 20;
+      const step = vol / steps;
+      let i = 0;
+      const iv = setInterval(() => {
+        i++;
+        a.volume = Math.min(vol, step * i);
+        if (i >= steps) clearInterval(iv);
+      }, (cue.fadeIn * 1000) / steps);
+    }
+
+    // Fade out near end
+    if (cue.fadeOut > 0) {
+      a.onloadedmetadata = () => {
+        const startFade = a.duration - cue.fadeOut;
+        const check = setInterval(() => {
+          if (a.currentTime >= startFade && a.volume > 0) {
+            const p = (a.currentTime - startFade) / cue.fadeOut;
+            a.volume = Math.max(0, vol * (1 - p));
+          }
+          if (a.ended || a.paused) clearInterval(check);
+        }, 100);
+      };
+    }
+
+    a.onended = () => playing.delete(cue.id);
+  }
+
   function stopAll() {
+    playing.forEach(a => { a.pause(); a.currentTime = 0; });
+    playing.clear();
     if (timer) clearInterval(timer);
     timer = null;
     document.getElementById('timer').textContent = '00:00';
+  }
+
+  function stopAllExcept(except) {
+    for (const [id, a] of playing) {
+      if (id !== except) { a.pause(); a.currentTime = 0; playing.delete(id); }
+    }
+  }
+
+  function exportShow() {
+    if (!show) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(show, null, 2)], {type:'application/json'}));
+    a.download = (show.name || 'show') + '.json';
+    a.click();
+  }
+
+  function importShow(file) {
+    const r = new FileReader();
+    r.onload = async e => {
+      try {
+        const s = JSON.parse(e.target.result);
+        s.id = Date.now().toString();
+        await save(s);
+        renderHome();
+        alert('Importiert');
+      } catch { alert('Ungültige Datei'); }
+    };
+    r.readAsText(file);
   }
 
   init();
